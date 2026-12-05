@@ -38,6 +38,15 @@
     tr.clickable:hover { background: rgba(212,175,55,0.10); }
     .avatar { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; margin-right: 8px; object-fit: cover; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: rgba(212,175,55,0.16); color: var(--gold); }
+    .badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 0.68rem; font-weight: 700; margin-top: 3px; }
+    .badge-google { background: rgba(212,175,55,0.22); color: #F5D76E; border: 1px solid rgba(212,175,55,0.45); }
+    .badge-guest { background: rgba(41,182,246,0.16); color: #81D4FA; border: 1px solid rgba(41,182,246,0.35); }
+    .badge-bot { background: rgba(156,184,171,0.14); color: var(--muted); border: 1px solid rgba(156,184,171,0.28); }
+    .filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; align-items: center; }
+    .input, .select { background: #071912; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 0.86rem; }
+    .input { min-width: 220px; flex: 1; max-width: 340px; }
+    .pcell { line-height: 1.25; min-width: 110px; }
+    .pcell-name { font-weight: 600; font-size: 0.84rem; display: block; }
     .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; color: var(--muted); font-size: 0.85rem; }
     .err { color: #FF8A80; margin-top: 12px; font-size: 0.9rem; }
     .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
@@ -86,6 +95,11 @@
     <section id="view-users" style="display:none;">
       <div class="panel">
         <h2>Elenco Utenti Google Registrati</h2>
+        <div class="filters">
+          <input id="usersQ" class="input" type="search" placeholder="Cerca nome o email..." onkeydown="if(event.key==='Enter') applyFilter('users')" />
+          <button class="btn" onclick="applyFilter('users')">Cerca</button>
+          <button class="btn-outline" onclick="resetFilter('users')">Reset</button>
+        </div>
         <table><thead><tr><th>Utente</th><th>Email</th><th>Registrato</th><th>Ultimo Accesso</th></tr></thead><tbody id="usersBody"></tbody></table>
         <div class="pager" id="usersPager"></div>
       </div>
@@ -94,6 +108,17 @@
     <section id="view-rooms" style="display:none;">
       <div class="panel">
         <h2>Elenco Stanze Online (clicca per vedere i giocatori)</h2>
+        <div class="filters">
+          <input id="roomsQ" class="input" type="search" placeholder="Cerca codice stanza o giocatore..." onkeydown="if(event.key==='Enter') applyFilter('rooms')" />
+          <select id="roomsStatus" class="select" onchange="applyFilter('rooms')">
+            <option value="ALL">Tutti gli stati</option>
+            <option value="WAITING">WAITING</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="FINISHED">FINISHED</option>
+          </select>
+          <button class="btn" onclick="applyFilter('rooms')">Filtra</button>
+          <button class="btn-outline" onclick="resetFilter('rooms')">Reset</button>
+        </div>
         <table><thead><tr><th>Codice</th><th>Stato</th><th>Tipo</th><th>Fase</th><th>Giocatori</th><th>Aggiornata</th><th></th></tr></thead><tbody id="roomsBody"></tbody></table>
         <div class="pager" id="roomsPager"></div>
       </div>
@@ -102,7 +127,31 @@
     <section id="view-matches" style="display:none;">
       <div class="panel">
         <h2>Storico Partite Concluse</h2>
-        <table><thead><tr><th>Modo</th><th>Stanza</th><th>Punti</th><th>Pos</th><th>Mani</th><th>Data</th></tr></thead><tbody id="matchesBody"></tbody></table>
+        <div class="filters">
+          <input id="matchesQ" class="input" type="search" placeholder="Cerca stanza, nome o email..." onkeydown="if(event.key==='Enter') applyFilter('matches')" />
+          <select id="matchesMode" class="select" onchange="applyFilter('matches')">
+            <option value="ALL">Tutte le modalità</option>
+            <option value="ONLINE">Solo ONLINE</option>
+            <option value="OFFLINE">Solo OFFLINE</option>
+          </select>
+          <select id="matchesReg" class="select" onchange="applyFilter('matches')">
+            <option value="ALL">Tutti gli account</option>
+            <option value="GOOGLE">Con Registrati Google</option>
+            <option value="GUEST">Solo Ospiti</option>
+          </select>
+          <button class="btn" onclick="applyFilter('matches')">Filtra</button>
+          <button class="btn-outline" onclick="resetFilter('matches')">Reset</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Modo</th><th>Stanza</th>
+              <th>Giocatore 1</th><th>Giocatore 2</th><th>Giocatore 3</th><th>Giocatore 4</th>
+              <th>Punti</th><th>Pos</th><th>Mani</th><th>Data</th>
+            </tr>
+          </thead>
+          <tbody id="matchesBody"></tbody>
+        </table>
         <div class="pager" id="matchesPager"></div>
       </div>
     </section>
@@ -163,10 +212,60 @@
       await refreshCurrent();
     }
 
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function renderPlayerCell(p) {
+      if (!p || p.kind === "UNKNOWN") return `<span style="color:var(--muted);">—</span>`;
+      const badge = p.kind === "GOOGLE"
+        ? `<span class="badge badge-google">Registrato Google</span>`
+        : p.kind === "GUEST"
+          ? `<span class="badge badge-guest">Ospite</span>`
+          : `<span class="badge badge-bot">Bot</span>`;
+      const scoreTxt = (p.score !== null && p.score !== undefined) ? ` (${p.score} pt)` : "";
+      const title = p.email ? ` title="${esc(p.email)}"` : "";
+      return `<div class="pcell"${title}><span class="pcell-name">${esc(p.name)}${scoreTxt}</span>${badge}</div>`;
+    }
+
+    function applyFilter(view) {
+      pages[view] = 1;
+      refreshCurrent();
+    }
+
+    function resetFilter(view) {
+      pages[view] = 1;
+      if (view === "users") document.getElementById("usersQ").value = "";
+      if (view === "rooms") { document.getElementById("roomsQ").value = ""; document.getElementById("roomsStatus").value = "ALL"; }
+      if (view === "matches") {
+        document.getElementById("matchesQ").value = "";
+        document.getElementById("matchesMode").value = "ALL";
+        document.getElementById("matchesReg").value = "ALL";
+      }
+      refreshCurrent();
+    }
+
     async function fetchAdmin(view, page = 1) {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) return null;
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/admin-dashboard?view=${view}&page=${page}&pageSize=15`, {
+      const params = new URLSearchParams({ view, page: String(page), pageSize: "15" });
+      if (view === "users") {
+        const q = document.getElementById("usersQ").value.trim();
+        if (q) params.set("q", q);
+      } else if (view === "rooms") {
+        const q = document.getElementById("roomsQ").value.trim();
+        const st = document.getElementById("roomsStatus").value;
+        if (q) params.set("q", q);
+        if (st && st !== "ALL") params.set("status", st);
+      } else if (view === "matches") {
+        const q = document.getElementById("matchesQ").value.trim();
+        const mode = document.getElementById("matchesMode").value;
+        const reg = document.getElementById("matchesReg").value;
+        if (q) params.set("q", q);
+        if (mode && mode !== "ALL") params.set("mode", mode);
+        if (reg && reg !== "ALL") params.set("registered", reg);
+      }
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/admin-dashboard?${params.toString()}`, {
         headers: { "Authorization": "Bearer " + session.access_token, "apikey": SUPABASE_ANON_KEY }
       });
       const data = await res.json();
@@ -219,10 +318,12 @@
       } else if (currentView === "users") {
         const data = await fetchAdmin("users", pages.users);
         if (!data) return;
-        document.getElementById("usersBody").innerHTML = data.items.map(u => `
+        document.getElementById("usersBody").innerHTML = data.items.length === 0
+          ? `<tr><td colspan="4" style="color:var(--muted);">Nessun utente trovato.</td></tr>`
+          : data.items.map(u => `
           <tr>
-            <td>${u.avatarUrl ? `<img class="avatar" src="${u.avatarUrl}">` : ""}${u.fullName || "-"}</td>
-            <td>${u.email}</td>
+            <td>${u.avatarUrl ? `<img class="avatar" src="${esc(u.avatarUrl)}">` : ""}${esc(u.fullName || "-")}</td>
+            <td>${esc(u.email)}</td>
             <td>${new Date(u.createdAt).toLocaleString("it-IT")}</td>
             <td>${u.lastSignInAt ? new Date(u.lastSignInAt).toLocaleString("it-IT") : "-"}</td>
           </tr>`).join("");
@@ -247,15 +348,24 @@
       } else if (currentView === "matches") {
         const data = await fetchAdmin("matches", pages.matches);
         if (!data) return;
-        document.getElementById("matchesBody").innerHTML = data.items.map(m => `
-          <tr>
-            <td><span class="pill">${m.mode}</span></td>
-            <td>${m.room_code || "-"}</td>
-            <td>${m.final_score}</td>
-            <td>${m.placement}°</td>
-            <td>${m.rounds_played}</td>
-            <td>${new Date(m.played_at).toLocaleString("it-IT")}</td>
-          </tr>`).join("");
+        document.getElementById("matchesBody").innerHTML = data.items.length === 0
+          ? `<tr><td colspan="10" style="color:var(--muted);">Nessuna partita trovata.</td></tr>`
+          : data.items.map(m => {
+            const p4 = m.players4 || [];
+            return `
+              <tr>
+                <td><span class="pill">${esc(m.mode)}</span></td>
+                <td>${esc(m.room_code || "-")}</td>
+                <td>${renderPlayerCell(p4[0])}</td>
+                <td>${renderPlayerCell(p4[1])}</td>
+                <td>${renderPlayerCell(p4[2])}</td>
+                <td>${renderPlayerCell(p4[3])}</td>
+                <td>${m.final_score}</td>
+                <td>${m.placement}°</td>
+                <td>${m.rounds_played}</td>
+                <td>${new Date(m.played_at).toLocaleString("it-IT")}</td>
+              </tr>`;
+          }).join("");
         renderPager("matchesPager", "matches", data);
       }
     }
