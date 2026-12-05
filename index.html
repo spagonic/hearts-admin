@@ -7,19 +7,26 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
-    :root { --bg: #071912; --card: #0E2B20; --border: #1F513D; --gold: #D4AF37; --text: #F2F5F3; --muted: #9CB8AB; --ok: #4CAF50; --warn: #FF8A65; }
+    :root { --bg: #071912; --card: #0E2B20; --border: #1F513D; --gold: #D4AF37; --text: #F2F5F3; --muted: #9CB8AB; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
-    header { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; border-bottom: 1px solid var(--border); background: #0A2018; }
-    h1 { margin: 0; font-size: 1.25rem; color: var(--gold); letter-spacing: 0.5px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 28px; border-bottom: 1px solid var(--border); background: #0A2018; }
+    h1 { margin: 0; font-size: 1.2rem; color: var(--gold); letter-spacing: 0.5px; }
+    nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 7px 14px; font-weight: 600; cursor: pointer; }
+    .tab.active { background: var(--gold); color: #081A13; border-color: var(--gold); }
     .btn { background: var(--gold); color: #081A13; border: 0; border-radius: 10px; padding: 9px 16px; font-weight: 700; cursor: pointer; }
-    .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+    .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 7px 13px; cursor: pointer; }
+    .btn-outline:disabled { opacity: 0.4; cursor: default; }
     .wrap { max-width: 1200px; margin: 0 auto; padding: 24px; }
     .login-box { max-width: 420px; margin: 90px auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 32px; text-align: center; }
     .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 24px; }
     .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
-    .kpi .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.6px; }
+    .kpi.link { cursor: pointer; transition: border-color 0.15s; }
+    .kpi.link:hover { border-color: var(--gold); }
+    .kpi .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.6px; }
     .kpi .val { font-size: 1.9rem; font-weight: 800; color: var(--gold); margin-top: 6px; }
+    .kpi .hint { color: var(--muted); font-size: 0.75rem; margin-top: 6px; }
     .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 24px; }
     @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
     .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 20px; overflow-x: auto; }
@@ -31,6 +38,7 @@
     tr.clickable:hover { background: rgba(212,175,55,0.10); }
     .avatar { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; margin-right: 8px; object-fit: cover; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: rgba(212,175,55,0.16); color: var(--gold); }
+    .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; color: var(--muted); font-size: 0.85rem; }
     .err { color: #FF8A80; margin-top: 12px; font-size: 0.9rem; }
     .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
     .modal { background: var(--card); border: 1px solid var(--gold); border-radius: 16px; max-width: 620px; width: 100%; padding: 22px; }
@@ -39,49 +47,65 @@
 </head>
 <body>
   <header>
-    <h1>♥ HEARTS — Enterprise Admin Dashboard</h1>
+    <h1>♥ HEARTS — Admin</h1>
+    <nav id="navTabs" style="display:none;">
+      <button class="tab active" data-view="overview" onclick="switchView('overview')">Home KPI</button>
+      <button class="tab" data-view="users" onclick="switchView('users')">Utenti</button>
+      <button class="tab" data-view="rooms" onclick="switchView('rooms')">Stanze</button>
+      <button class="tab" data-view="matches" onclick="switchView('matches')">Partite</button>
+    </nav>
     <div id="authActions" style="display:none; gap:10px; align-items:center;">
-      <span id="adminEmail" style="color:var(--muted); font-size:0.88rem;"></span>
-      <button class="btn-outline" onclick="loadDashboard()">Aggiorna</button>
+      <span id="adminEmail" style="color:var(--muted); font-size:0.85rem;"></span>
+      <button class="btn-outline" onclick="refreshCurrent()">Aggiorna</button>
       <button class="btn-outline" onclick="signOut()">Esci</button>
     </div>
   </header>
 
   <div id="loginView" class="login-box">
     <h2 style="color:var(--gold); margin-top:0;">Accesso Amministratore</h2>
-    <p style="color:var(--muted); font-size:0.92rem; line-height:1.5;">Accedi con il tuo account Google Admin per consultare metriche, installazioni univoche, partite e stanze live.</p>
+    <p style="color:var(--muted); font-size:0.92rem; line-height:1.5;">Accedi con il tuo account Google Admin per consultare KPI, utenti, stanze e partite.</p>
     <button class="btn" style="width:100%; margin-top:12px;" onclick="signInGoogle()">Accedi con Google</button>
     <div id="loginErr" class="err"></div>
   </div>
 
   <div id="dashView" class="wrap" style="display:none;">
-    <div class="kpis" id="kpis"></div>
-    <div class="grid-2">
-      <div class="panel">
-        <h2>Andamento Giornaliero (Installazioni Univoche &amp; Aperture)</h2>
-        <canvas id="dailyChart" height="120"></canvas>
+    <section id="view-overview">
+      <div class="kpis" id="kpis"></div>
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Andamento Giornaliero (Installazioni Univoche &amp; Aperture)</h2>
+          <canvas id="dailyChart" height="120"></canvas>
+        </div>
+        <div class="panel">
+          <h2>Dispositivi (per Installazione Univoca)</h2>
+          <canvas id="deviceChart" height="200"></canvas>
+        </div>
       </div>
+    </section>
+
+    <section id="view-users" style="display:none;">
       <div class="panel">
-        <h2>Dispositivi (per Installazione Univoca)</h2>
-        <canvas id="deviceChart" height="200"></canvas>
+        <h2>Elenco Utenti Google Registrati</h2>
+        <table><thead><tr><th>Utente</th><th>Email</th><th>Registrato</th><th>Ultimo Accesso</th></tr></thead><tbody id="usersBody"></tbody></table>
+        <div class="pager" id="usersPager"></div>
       </div>
-    </div>
+    </section>
 
-    <div class="panel">
-      <h2>Utenti Google Registrati</h2>
-      <table><thead><tr><th>Utente</th><th>Email</th><th>Registrato</th><th>Ultimo Accesso</th></tr></thead><tbody id="usersBody"></tbody></table>
-    </div>
-
-    <div class="grid-2">
+    <section id="view-rooms" style="display:none;">
       <div class="panel">
-        <h2>Ultime Partite Concluse</h2>
+        <h2>Elenco Stanze Online (clicca per vedere i giocatori)</h2>
+        <table><thead><tr><th>Codice</th><th>Stato</th><th>Tipo</th><th>Fase</th><th>Giocatori</th><th>Aggiornata</th><th></th></tr></thead><tbody id="roomsBody"></tbody></table>
+        <div class="pager" id="roomsPager"></div>
+      </div>
+    </section>
+
+    <section id="view-matches" style="display:none;">
+      <div class="panel">
+        <h2>Storico Partite Concluse</h2>
         <table><thead><tr><th>Modo</th><th>Stanza</th><th>Punti</th><th>Pos</th><th>Mani</th><th>Data</th></tr></thead><tbody id="matchesBody"></tbody></table>
+        <div class="pager" id="matchesPager"></div>
       </div>
-      <div class="panel">
-        <h2>Stanze Online (clicca per vedere i giocatori)</h2>
-        <table><thead><tr><th>Codice</th><th>Stato</th><th>Fase</th><th>Giocatori</th><th></th></tr></thead><tbody id="roomsBody"></tbody></table>
-      </div>
-    </div>
+    </section>
   </div>
 
   <div id="roomModal" class="modal-bg" onclick="if(event.target===this) closeRoomModal()">
@@ -103,6 +127,8 @@
     const SUPABASE_ANON_KEY = "sb_publishable_vS_qfJKD0RMPTg3cGG1Inw_OMtGe-oc";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let dailyChart = null, deviceChart = null, roomsCache = [];
+    let currentView = "overview";
+    const pages = { users: 1, rooms: 1, matches: 1 };
 
     async function signInGoogle() {
       const { error } = await sb.auth.signInWithOAuth({
@@ -122,9 +148,131 @@
       if (!session) return;
       document.getElementById("loginView").style.display = "none";
       document.getElementById("dashView").style.display = "block";
+      document.getElementById("navTabs").style.display = "flex";
       document.getElementById("authActions").style.display = "flex";
       document.getElementById("adminEmail").textContent = session.user.email || "";
-      await loadDashboard();
+      await switchView("overview");
+    }
+
+    async function switchView(view) {
+      currentView = view;
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === view));
+      ["overview", "users", "rooms", "matches"].forEach(v => {
+        document.getElementById("view-" + v).style.display = (v === view) ? "block" : "none";
+      });
+      await refreshCurrent();
+    }
+
+    async function fetchAdmin(view, page = 1) {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return null;
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/admin-dashboard?view=${view}&page=${page}&pageSize=15`, {
+        headers: { "Authorization": "Bearer " + session.access_token, "apikey": SUPABASE_ANON_KEY }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById("dashView").style.display = "none";
+        document.getElementById("navTabs").style.display = "none";
+        document.getElementById("loginView").style.display = "block";
+        document.getElementById("loginErr").textContent = data.error || ("Errore " + res.status);
+        return null;
+      }
+      return data;
+    }
+
+    async function refreshCurrent() {
+      if (currentView === "overview") {
+        const data = await fetchAdmin("overview");
+        if (!data) return;
+        const s = data.summary;
+        document.getElementById("kpis").innerHTML = `
+          <div class="kpi link" onclick="switchView('users')"><div class="label">Utenti Google</div><div class="val">${s.googleUsersCount}</div><div class="hint">Vedi elenco &rarr;</div></div>
+          <div class="kpi"><div class="label">Installazioni Univoche</div><div class="val">${s.uniqueInstalls}</div></div>
+          <div class="kpi"><div class="label">Attivi 24h (Install)</div><div class="val">${s.active24h}</div></div>
+          <div class="kpi"><div class="label">Attivi 7g (Install)</div><div class="val">${s.active7d}</div></div>
+          <div class="kpi link" onclick="switchView('matches')"><div class="label">Online / Offline</div><div class="val">${s.onlineMatches} / ${s.offlineMatches}</div><div class="hint">Vedi partite &rarr;</div></div>
+          <div class="kpi"><div class="label">Mani Giocate</div><div class="val">${s.totalRounds}</div></div>
+          <div class="kpi link" onclick="switchView('rooms')"><div class="label">Stanze Live Ora</div><div class="val">${s.activeRoomsNow}</div><div class="hint">Vedi stanze &rarr;</div></div>
+        `;
+        const labels = data.daily.map(d => d.day_utc);
+        if (dailyChart) dailyChart.destroy();
+        dailyChart = new Chart(document.getElementById("dailyChart"), {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              { label: "Installazioni Univoche", data: data.daily.map(d => d.unique_installs), backgroundColor: "#D4AF37" },
+              { label: "Aperture App", data: data.daily.map(d => d.app_opens), backgroundColor: "#4CAF50" }
+            ]
+          },
+          options: { plugins: { legend: { labels: { color: "#F2F5F3" } } }, scales: { x: { ticks: { color: "#9CB8AB" } }, y: { ticks: { color: "#9CB8AB" }, beginAtZero: true } } }
+        });
+        if (deviceChart) deviceChart.destroy();
+        deviceChart = new Chart(document.getElementById("deviceChart"), {
+          type: "doughnut",
+          data: {
+            labels: data.devices.map(d => d.model),
+            datasets: [{ data: data.devices.map(d => d.installs), backgroundColor: ["#D4AF37", "#4CAF50", "#29B6F6", "#FF8A65", "#AB47BC"] }]
+          },
+          options: { plugins: { legend: { labels: { color: "#F2F5F3" } } } }
+        });
+      } else if (currentView === "users") {
+        const data = await fetchAdmin("users", pages.users);
+        if (!data) return;
+        document.getElementById("usersBody").innerHTML = data.items.map(u => `
+          <tr>
+            <td>${u.avatarUrl ? `<img class="avatar" src="${u.avatarUrl}">` : ""}${u.fullName || "-"}</td>
+            <td>${u.email}</td>
+            <td>${new Date(u.createdAt).toLocaleString("it-IT")}</td>
+            <td>${u.lastSignInAt ? new Date(u.lastSignInAt).toLocaleString("it-IT") : "-"}</td>
+          </tr>`).join("");
+        renderPager("usersPager", "users", data);
+      } else if (currentView === "rooms") {
+        const data = await fetchAdmin("rooms", pages.rooms);
+        if (!data) return;
+        roomsCache = data.items || [];
+        document.getElementById("roomsBody").innerHTML = roomsCache.length === 0
+          ? `<tr><td colspan="7" style="color:var(--muted);">Nessuna stanza trovata.</td></tr>`
+          : roomsCache.map((r, i) => `
+            <tr class="clickable" onclick="openRoomModal(${i})">
+              <td><strong>${r.roomCode}</strong></td>
+              <td><span class="pill">${r.status}</span></td>
+              <td>${r.isPublic ? "Pubblica" : "Privata"}</td>
+              <td>${r.phase}</td>
+              <td>${r.playerCount}/4</td>
+              <td>${new Date(r.updatedAt).toLocaleString("it-IT")}</td>
+              <td style="color:var(--gold); font-weight:700;">Dettagli &rarr;</td>
+            </tr>`).join("");
+        renderPager("roomsPager", "rooms", data);
+      } else if (currentView === "matches") {
+        const data = await fetchAdmin("matches", pages.matches);
+        if (!data) return;
+        document.getElementById("matchesBody").innerHTML = data.items.map(m => `
+          <tr>
+            <td><span class="pill">${m.mode}</span></td>
+            <td>${m.room_code || "-"}</td>
+            <td>${m.final_score}</td>
+            <td>${m.placement}°</td>
+            <td>${m.rounds_played}</td>
+            <td>${new Date(m.played_at).toLocaleString("it-IT")}</td>
+          </tr>`).join("");
+        renderPager("matchesPager", "matches", data);
+      }
+    }
+
+    function renderPager(elId, view, data) {
+      document.getElementById(elId).innerHTML = `
+        <span>Totale: ${data.total} • Pagina ${data.page} di ${data.totalPages}</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-outline" ${data.page <= 1 ? "disabled" : ""} onclick="goPage('${view}', ${data.page - 1})">&larr; Precedente</button>
+          <button class="btn-outline" ${data.page >= data.totalPages ? "disabled" : ""} onclick="goPage('${view}', ${data.page + 1})">Successiva &rarr;</button>
+        </div>
+      `;
+    }
+
+    async function goPage(view, p) {
+      pages[view] = p;
+      await refreshCurrent();
     }
 
     function openRoomModal(idx) {
@@ -150,87 +298,6 @@
 
     function closeRoomModal() {
       document.getElementById("roomModal").style.display = "none";
-    }
-
-    async function loadDashboard() {
-      const { data: { session } } = await sb.auth.getSession();
-      if (!session) return;
-      const res = await fetch(SUPABASE_URL + "/functions/v1/admin-dashboard", {
-        headers: { "Authorization": "Bearer " + session.access_token, "apikey": SUPABASE_ANON_KEY }
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        document.getElementById("dashView").style.display = "none";
-        document.getElementById("loginView").style.display = "block";
-        document.getElementById("loginErr").textContent = data.error || ("Errore " + res.status);
-        return;
-      }
-
-      const s = data.summary;
-      const cards = [
-        ["Utenti Google", s.googleUsersCount],
-        ["Installazioni Univoche", s.uniqueInstalls],
-        ["Attivi 24h (Install)", s.active24h],
-        ["Attivi 7g (Install)", s.active7d],
-        ["Partite Online / Offline", s.onlineMatches + " / " + s.offlineMatches],
-        ["Mani Giocate", s.totalRounds],
-        ["Stanze Live Ora", s.activeRoomsNow]
-      ];
-      document.getElementById("kpis").innerHTML = cards.map(([l, v]) => `<div class="kpi"><div class="label">${l}</div><div class="val">${v}</div></div>`).join("");
-
-      const labels = data.daily.map(d => d.day_utc);
-      if (dailyChart) dailyChart.destroy();
-      dailyChart = new Chart(document.getElementById("dailyChart"), {
-        type: "bar",
-        data: {
-          labels,
-          datasets: [
-            { label: "Installazioni Univoche", data: data.daily.map(d => d.unique_installs), backgroundColor: "#D4AF37" },
-            { label: "Aperture App", data: data.daily.map(d => d.app_opens), backgroundColor: "#4CAF50" }
-          ]
-        },
-        options: { plugins: { legend: { labels: { color: "#F2F5F3" } } }, scales: { x: { ticks: { color: "#9CB8AB" } }, y: { ticks: { color: "#9CB8AB" }, beginAtZero: true } } }
-      });
-
-      if (deviceChart) deviceChart.destroy();
-      deviceChart = new Chart(document.getElementById("deviceChart"), {
-        type: "doughnut",
-        data: {
-          labels: data.devices.map(d => d.model),
-          datasets: [{ data: data.devices.map(d => d.installs), backgroundColor: ["#D4AF37", "#4CAF50", "#29B6F6", "#FF8A65", "#AB47BC"] }]
-        },
-        options: { plugins: { legend: { labels: { color: "#F2F5F3" } } } }
-      });
-
-      document.getElementById("usersBody").innerHTML = data.googleUsers.map(u => `
-        <tr>
-          <td>${u.avatarUrl ? `<img class="avatar" src="${u.avatarUrl}">` : ""}${u.fullName || "-"}</td>
-          <td>${u.email}</td>
-          <td>${new Date(u.createdAt).toLocaleString("it-IT")}</td>
-          <td>${u.lastSignInAt ? new Date(u.lastSignInAt).toLocaleString("it-IT") : "-"}</td>
-        </tr>`).join("");
-
-      document.getElementById("matchesBody").innerHTML = data.recentMatches.map(m => `
-        <tr>
-          <td><span class="pill">${m.mode}</span></td>
-          <td>${m.room_code || "-"}</td>
-          <td>${m.final_score}</td>
-          <td>${m.placement}°</td>
-          <td>${m.rounds_played}</td>
-          <td>${new Date(m.played_at).toLocaleString("it-IT")}</td>
-        </tr>`).join("");
-
-      roomsCache = data.liveRooms || [];
-      document.getElementById("roomsBody").innerHTML = roomsCache.length === 0
-        ? `<tr><td colspan="5" style="color:var(--muted);">Nessuna stanza attiva al momento.</td></tr>`
-        : roomsCache.map((r, i) => `
-          <tr class="clickable" onclick="openRoomModal(${i})">
-            <td><strong>${r.roomCode}</strong></td>
-            <td><span class="pill">${r.status}</span></td>
-            <td>${r.phase}</td>
-            <td>${r.playerCount}/4</td>
-            <td style="color:var(--gold); font-weight:700;">Dettagli &rarr;</td>
-          </tr>`).join("");
     }
 
     sb.auth.onAuthStateChange((_ev, session) => { if (session) init(); });
