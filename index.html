@@ -147,7 +147,7 @@
             <tr>
               <th>Modo</th><th>Stanza</th>
               <th>Giocatore 1</th><th>Giocatore 2</th><th>Giocatore 3</th><th>Giocatore 4</th>
-              <th>Punti</th><th>Pos</th><th>Mani</th><th>Data</th>
+              <th>Vincitore</th><th>Mani</th><th>Data</th>
             </tr>
           </thead>
           <tbody id="matchesBody"></tbody>
@@ -349,7 +349,7 @@
         const data = await fetchAdmin("matches", pages.matches);
         if (!data) return;
         document.getElementById("matchesBody").innerHTML = data.items.length === 0
-          ? `<tr><td colspan="10" style="color:var(--muted);">Nessuna partita trovata.</td></tr>`
+          ? `<tr><td colspan="9" style="color:var(--muted);">Nessuna partita trovata.</td></tr>`
           : data.items.map(m => {
             const p4 = m.players4 || [];
             return `
@@ -360,8 +360,7 @@
                 <td>${renderPlayerCell(p4[1])}</td>
                 <td>${renderPlayerCell(p4[2])}</td>
                 <td>${renderPlayerCell(p4[3])}</td>
-                <td>${m.final_score}</td>
-                <td>${m.placement}°</td>
+                <td><strong style="color:var(--gold);">${esc(m.winner_label || (m.final_score + " pt"))}</strong></td>
                 <td>${m.rounds_played}</td>
                 <td>${new Date(m.played_at).toLocaleString("it-IT")}</td>
               </tr>`;
