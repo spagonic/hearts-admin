@@ -27,9 +27,14 @@
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
     th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    tr.clickable { cursor: pointer; transition: background 0.15s; }
+    tr.clickable:hover { background: rgba(212,175,55,0.10); }
     .avatar { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; margin-right: 8px; object-fit: cover; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: rgba(212,175,55,0.16); color: var(--gold); }
     .err { color: #FF8A80; margin-top: 12px; font-size: 0.9rem; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+    .modal { background: var(--card); border: 1px solid var(--gold); border-radius: 16px; max-width: 620px; width: 100%; padding: 22px; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
   </style>
 </head>
 <body>
@@ -73,9 +78,23 @@
         <table><thead><tr><th>Modo</th><th>Stanza</th><th>Punti</th><th>Pos</th><th>Mani</th><th>Data</th></tr></thead><tbody id="matchesBody"></tbody></table>
       </div>
       <div class="panel">
-        <h2>Stanze Online Recenti</h2>
-        <table><thead><tr><th>Codice</th><th>Stato</th><th>Fase</th><th>Giocatori</th></tr></thead><tbody id="roomsBody"></tbody></table>
+        <h2>Stanze Online (clicca per vedere i giocatori)</h2>
+        <table><thead><tr><th>Codice</th><th>Stato</th><th>Fase</th><th>Giocatori</th><th></th></tr></thead><tbody id="roomsBody"></tbody></table>
       </div>
+    </div>
+  </div>
+
+  <div id="roomModal" class="modal-bg" onclick="if(event.target===this) closeRoomModal()">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="roomModalTitle" style="margin:0; color:var(--gold);">Stanza</h2>
+        <button class="btn-outline" onclick="closeRoomModal()">Chiudi</button>
+      </div>
+      <p id="roomModalMeta" style="color:var(--muted); font-size:0.86rem; margin-top:0;"></p>
+      <table>
+        <thead><tr><th>Posto</th><th>Giocatore</th><th>Tipo</th><th>Mano</th><th>Totale</th><th>Carte</th></tr></thead>
+        <tbody id="roomPlayersBody"></tbody>
+      </table>
     </div>
   </div>
 
@@ -83,7 +102,7 @@
     const SUPABASE_URL = "https://ugalkqklvxlbqgkrccrw.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_vS_qfJKD0RMPTg3cGG1Inw_OMtGe-oc";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    let dailyChart = null, deviceChart = null;
+    let dailyChart = null, deviceChart = null, roomsCache = [];
 
     async function signInGoogle() {
       const { error } = await sb.auth.signInWithOAuth({
@@ -106,6 +125,31 @@
       document.getElementById("authActions").style.display = "flex";
       document.getElementById("adminEmail").textContent = session.user.email || "";
       await loadDashboard();
+    }
+
+    function openRoomModal(idx) {
+      const r = roomsCache[idx];
+      if (!r) return;
+      document.getElementById("roomModalTitle").textContent = `Stanza ${r.roomCode} (${r.status})`;
+      document.getElementById("roomModalMeta").textContent =
+        `${r.isPublic ? "Pubblica" : "Privata"} • Fase: ${r.phase} • Mano ${r.roundNumber} (${r.trickNumber}/13) • Aggiornata: ${new Date(r.updatedAt).toLocaleString("it-IT")}`;
+      const players = r.players || [];
+      document.getElementById("roomPlayersBody").innerHTML = players.length === 0
+        ? `<tr><td colspan="6" style="color:var(--muted);">Nessun giocatore registrato nello stato.</td></tr>`
+        : players.map(p => `
+          <tr>
+            <td>#${p.index + 1}</td>
+            <td>${p.avatarUrl ? `<img class="avatar" src="${p.avatarUrl}">` : ""}${p.name}</td>
+            <td><span class="pill">${p.isBot ? "BOT" : (p.isConnected ? "UMANO • Online" : "UMANO • Offline")}</span></td>
+            <td>${p.currentRoundScore} pt</td>
+            <td><strong>${p.totalScore} pt</strong></td>
+            <td>${p.handCount}</td>
+          </tr>`).join("");
+      document.getElementById("roomModal").style.display = "flex";
+    }
+
+    function closeRoomModal() {
+      document.getElementById("roomModal").style.display = "none";
     }
 
     async function loadDashboard() {
@@ -176,13 +220,17 @@
           <td>${new Date(m.played_at).toLocaleString("it-IT")}</td>
         </tr>`).join("");
 
-      document.getElementById("roomsBody").innerHTML = data.liveRooms.map(r => `
-        <tr>
-          <td><strong>${r.roomCode}</strong></td>
-          <td><span class="pill">${r.status}</span></td>
-          <td>${r.phase}</td>
-          <td>${r.playerCount}/4</td>
-        </tr>`).join("");
+      roomsCache = data.liveRooms || [];
+      document.getElementById("roomsBody").innerHTML = roomsCache.length === 0
+        ? `<tr><td colspan="5" style="color:var(--muted);">Nessuna stanza attiva al momento.</td></tr>`
+        : roomsCache.map((r, i) => `
+          <tr class="clickable" onclick="openRoomModal(${i})">
+            <td><strong>${r.roomCode}</strong></td>
+            <td><span class="pill">${r.status}</span></td>
+            <td>${r.phase}</td>
+            <td>${r.playerCount}/4</td>
+            <td style="color:var(--gold); font-weight:700;">Dettagli &rarr;</td>
+          </tr>`).join("");
     }
 
     sb.auth.onAuthStateChange((_ev, session) => { if (session) init(); });
